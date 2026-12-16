@@ -75,8 +75,21 @@ end)
 local set_dir_cache = ya.sync(function(_, dir, map)
 	M.cache = M.cache or {}
 	M.cache[dir] = map
-	ya.render()
+	if ui and ui.render then
+		ui.render()
+	elseif ya and ya.render then
+		ya.render()
+	end
 end)
+
+local function hide_ui()
+	if ui and ui.hide then
+		return ui.hide()
+	elseif ya and ya.hide then
+		return ya.hide()
+	end
+	return nil
+end
 
 local function get_file_tags(dir, name)
 	if not M.cache then
@@ -169,7 +182,7 @@ local function pick_from_paths(paths, prompt)
 		return paths[1]
 	end
 
-	local permit = ya.hide()
+	local permit = hide_ui()
 	local child, err = Command("fzf")
 		:arg("--prompt=" .. (prompt or "eamm-tags> "))
 		:arg("--height=100%")
@@ -177,10 +190,13 @@ local function pick_from_paths(paths, prompt)
 		:arg("--border=sharp")
 		:stdin(Command.PIPED)
 		:stdout(Command.PIPED)
+		:stderr(Command.INHERIT)
 		:spawn()
 
 	if not child then
-		permit:drop()
+		if permit then
+			permit:drop()
+		end
 		notify("eamm-tags", "No se pudo iniciar fzf: " .. tostring(err), "error")
 		return nil
 	end
@@ -189,7 +205,9 @@ local function pick_from_paths(paths, prompt)
 	child:flush()
 
 	local output, wait_err = child:wait_with_output()
-	permit:drop()
+	if permit then
+		permit:drop()
+	end
 
 	if not output or not output.status.success then
 		if wait_err then
@@ -271,7 +289,7 @@ local function action_search(cfg)
 		return
 	end
 
-	local permit = ya.hide()
+	local permit = hide_ui()
 	local preview_cmd = shell_quote(cfg.bin) .. " q {1} | head -n 40"
 	local child, spawn_err = Command("fzf")
 		:arg("--multi")
@@ -284,10 +302,13 @@ local function action_search(cfg)
 		:arg("--preview=" .. preview_cmd)
 		:stdin(Command.PIPED)
 		:stdout(Command.PIPED)
+		:stderr(Command.INHERIT)
 		:spawn()
 
 	if not child then
-		permit:drop()
+		if permit then
+			permit:drop()
+		end
 		notify("eamm-tags", "No se pudo iniciar fzf: " .. tostring(spawn_err), "error")
 		return
 	end
@@ -296,7 +317,9 @@ local function action_search(cfg)
 	child:flush()
 
 	local fzf_out = child:wait_with_output()
-	permit:drop()
+	if permit then
+		permit:drop()
+	end
 
 	if not fzf_out or not fzf_out.status.success then
 		return
