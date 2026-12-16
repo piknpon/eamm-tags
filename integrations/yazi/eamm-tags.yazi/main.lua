@@ -31,15 +31,42 @@ local get_cwd = ya.sync(function()
 	return tostring(cx.active.current.cwd)
 end)
 
+local function item_to_path(item)
+	if not item then
+		return nil
+	end
+	if type(item) == "string" then
+		return item
+	end
+	local ok_path, p = pcall(function()
+		return item.path
+	end)
+	if ok_path and p then
+		return tostring(p)
+	end
+	local ok_url, u = pcall(function()
+		return item.url
+	end)
+	if ok_url and u then
+		return tostring(u)
+	end
+	return tostring(item)
+end
+
 local get_targets = ya.sync(function()
+	local tab = cx.active
 	local files = {}
-	for _, url in pairs(cx.active.selected) do
-		files[#files + 1] = tostring(url)
+	for _, item in pairs(tab.selected) do
+		local p = item_to_path(item)
+		if p and p ~= "" then
+			files[#files + 1] = p
+		end
 	end
 	if #files == 0 then
-		local h = cx.active.current.hovered
-		if h then
-			files[1] = tostring(h.url)
+		local h = tab.current.hovered
+		local p = item_to_path(h)
+		if p and p ~= "" then
+			files[1] = p
 		end
 	end
 	return files
@@ -183,6 +210,7 @@ end
 -- =========================================================
 
 local function action_tag(cfg)
+	ya.emit("escape", { visual = true })
 	local targets = get_targets()
 	if #targets == 0 then
 		notify("eamm-tags", "No hay archivos seleccionados", "warn")
