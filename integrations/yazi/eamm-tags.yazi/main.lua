@@ -273,7 +273,7 @@ local function action_tag(cfg)
 end
 
 local function action_search(cfg)
-	local tags_out, err = Command(cfg.bin):arg("tags"):arg("--flat"):output()
+	local tags_out, err = Command(cfg.bin):arg("tags"):arg("--flat"):arg("--hierarchy"):output()
 	if not tags_out then
 		notify("eamm-tags", "No se pudo ejecutar " .. cfg.bin .. ": " .. tostring(err), "error")
 		return
@@ -290,15 +290,21 @@ local function action_search(cfg)
 	end
 
 	local permit = hide_ui()
-	local preview_cmd = shell_quote(cfg.bin) .. " q {1} | head -n 40"
+	local qbin = shell_quote(cfg.bin)
+	local preview_cmd = qbin .. " q {1} | head -n 40"
+	local drill_cmd = qbin .. " tags --flat --hierarchy --prefix {1}"
+	local reset_cmd = qbin .. " tags --flat --hierarchy"
 	local child, spawn_err = Command("fzf")
 		:arg("--multi")
 		:arg("--prompt=tags> ")
+		:arg("--header=Tab: multi · Ctrl-l: subtags · Ctrl-h: todos · Enter: buscar")
 		:arg("--delimiter=\t")
 		:arg("--with-nth=1,2")
 		:arg("--height=100%")
 		:arg("--layout=reverse")
 		:arg("--border=sharp")
+		:arg("--bind=ctrl-l:reload(" .. drill_cmd .. ")")
+		:arg("--bind=ctrl-h:reload(" .. reset_cmd .. ")")
 		:arg("--preview=" .. preview_cmd)
 		:stdin(Command.PIPED)
 		:stdout(Command.PIPED)

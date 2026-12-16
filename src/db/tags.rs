@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension};
@@ -211,6 +211,86 @@ impl Database {
             }
         }
         Ok(result)
+    }
+
+    /// Lists tags with rolled-up hierarchical counts, synthesizing intermediate parent prefixes
+    /// (e.g. `viajes/peru/cusco` also contributes distinct files to `viajes/peru` and `viajes`).
+    pub fn list_tags_hierarchical(&self, prefix: Option<&str>) -> Result<Vec<TagCount>> {
+        let norm_prefix = match prefix {
+            Some(p) => Some(normalize_tag(p)?),
+            None => None,
+        };
+
+        let mut buckets: BTreeMap<String, HashSet<i64>> = BTreeMap::new();
+
+        // Seed existing tags so even 0-count tags appear in the taxonomy.
+        for tc in self.list_tags(norm_prefix.as_deref())? {
+            buckets.entry(tc.name).or_default();
+        }
+
+        let mut collect_row = |file_id: i64, tag_name: String| {
+            let mut cur = tag_name.as_str();
+            loop {
+                let within_prefix = match &norm_prefix {
+                    None => true,
+                    Some(p) => {
+                        cur == p.as_str()
+                            || (cur.len() > p.len()
+                                && cur.starts_with(p.as_str())
+                                && cur.as_bytes()[p.len()] == b'/')
+                    }
+                };
+                if within_prefix {
+                    buckets.entry(cur.to_string()).or_default().insert(file_id);
+                }
+                match cur.rfind('/') {
+                    Some(idx) => cur = &cur[..idx],
+                    None => break,
+                }
+            }
+        };
+
+        if let Some(ref p) = norm_prefix {
+            let (lower, upper) = slash_prefix_bounds(p);
+            let mut stmt = self.conn.prepare(
+                "SELECT ft.file_id, t.name
+                 FROM file_tags ft
+                 JOIN tags t ON t.id = ft.tag_id
+                 JOIN files f ON f.id = ft.file_id
+                 WHERE f.missing_since IS NULL
+                   AND (t.name = ?1 OR (t.name >= ?2 AND t.name < ?3))",
+            )?;
+            let rows = stmt.query_map(params![p, &lower, &upper], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (fid, name) = row?;
+                collect_row(fid, name);
+            }
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT ft.file_id, t.name
+                 FROM file_tags ft
+                 JOIN tags t ON t.id = ft.tag_id
+                 JOIN files f ON f.id = ft.file_id
+                 WHERE f.missing_since IS NULL",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (fid, name) = row?;
+                collect_row(fid, name);
+            }
+        }
+
+        Ok(buckets
+            .into_iter()
+            .map(|(name, files)| TagCount {
+                name,
+                count: files.len(),
+            })
+            .collect())
     }
 
     /// Returns a map of `filename -> [tags]` for all tagged active files directly inside `dir`.

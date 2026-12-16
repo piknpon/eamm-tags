@@ -127,8 +127,17 @@ fn run() -> Result<()> {
             }
         }
 
-        Command::Tags { prefix, flat, json } => {
-            let tags = db.list_tags(prefix.as_deref())?;
+        Command::Tags {
+            prefix,
+            hierarchy,
+            flat,
+            json,
+        } => {
+            let tags = if hierarchy {
+                db.list_tags_hierarchical(prefix.as_deref())?
+            } else {
+                db.list_tags(prefix.as_deref())?
+            };
             if json {
                 write_json(&tags)?;
             } else {

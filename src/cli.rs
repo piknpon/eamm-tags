@@ -102,6 +102,10 @@ pub enum Command {
         #[arg(long)]
         prefix: Option<String>,
 
+        /// Roll up counts across parent/subtag hierarchy (synthesizing parent prefixes)
+        #[arg(short = 'H', long)]
+        hierarchy: bool,
+
         /// Output `tag\tcount` lines (ideal for fzf)
         #[arg(long)]
         flat: bool,

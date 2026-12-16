@@ -168,7 +168,19 @@ fn index_reconcile_move_and_boolean_queries() {
     assert_eq!(after_dir_mv.len(), 1);
     assert!(after_dir_mv[0].contains("/seleccion/cusco_renamed.jpg"));
 
-    // 8. Recursive tag rename
+    // 8. Hierarchical rolled-up tag counts (synthesizes `viajes` and `viajes/peru`)
+    let hier = db.list_tags_hierarchical(None).unwrap();
+    let find_cnt = |name: &str| hier.iter().find(|t| t.name == name).map(|t| t.count);
+    assert_eq!(find_cnt("viajes"), Some(2));
+    assert_eq!(find_cnt("viajes/peru"), Some(1));
+    assert_eq!(find_cnt("viajes/peru/cusco"), Some(1));
+    assert_eq!(find_cnt("viajes/bolivia"), Some(1));
+
+    let sub_peru = db.list_tags_hierarchical(Some("viajes/peru")).unwrap();
+    assert_eq!(sub_peru.len(), 2); // viajes/peru + viajes/peru/cusco
+    assert!(sub_peru.iter().all(|t| t.name.starts_with("viajes/peru")));
+
+    // 9. Recursive tag rename
     let renamed = db.rename_tag("viajes", "trips", true).unwrap();
     assert_eq!(renamed, 2);
     let trips = db.query_paths("trips/peru", QueryOptions::default()).unwrap();
